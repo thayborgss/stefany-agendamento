@@ -1,33 +1,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar,
-  Clock,
   MapPin,
   Phone,
   CheckCircle2,
   XCircle,
   AlertTriangle,
-  Sparkles,
   Heart,
-  ShieldCheck,
   Building2,
-  Home,
   Lock,
-  Unlock,
   Plus,
   Trash2,
   MessageCircle,
-  User,
-  ChevronRight,
   Info,
   Edit3,
-  Check
+  Check,
+  ArrowLeft,
+  LogOut
 } from 'lucide-react';
 
-// Paleta baseada na identidade visual da Stéfany Medrado
-// Verde Oliva: #4A5D41 | Verde Musgo Claro: #6B7F5E | Bege Creme: #F7F3EC | Dourado Suave: #C5A059
-
+// CONFIGURAÇÕES PRINCIPAIS
 const WHATSAPP_NUMBER = '5561986649406';
+const ADMIN_PASSWORD = 'stefany2026'; // Troque aqui se quiser outra senha
 
 const SERVICES = [
   { id: 'miofascial', name: 'Liberação miofascial', desc: 'Alívio de tensões musculares profundas e pontos de gatilho.', duration: '50 min' },
@@ -59,8 +53,10 @@ const timeToMinutes = (timeStr) => {
 };
 
 export default function App() {
-  const [mode, setMode] = useState('client'); // 'client' | 'admin'
-  const [adminTab, setAdminTab] = useState('requests'); // 'requests' | 'clinics' | 'agenda'
+  const [mode, setMode] = useState('client'); // 'client' | 'login' | 'admin'
+  const [passwordInput, setPasswordInput] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [adminTab, setAdminTab] = useState('requests'); // 'requests' | 'clinics'
 
   // Nomes das clínicas editáveis
   const [clinicNames, setClinicNames] = useState(() => {
@@ -147,12 +143,21 @@ export default function App() {
     localStorage.setItem('sm_bookings', JSON.stringify(bookings));
   }, [bookings]);
 
-  // Verifica conflito de horário para um slot específico (considerando 50min de sessão + margem de deslocamento)
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (passwordInput === ADMIN_PASSWORD) {
+      setMode('admin');
+      setPasswordInput('');
+      setLoginError('');
+    } else {
+      setLoginError('Senha incorreta. Tente novamente.');
+    }
+  };
+
   const getSlotStatus = (date, time) => {
     const slotStart = timeToMinutes(time);
     const slotEnd = slotStart + 50;
 
-    // Checa bloqueios e turnos de clínicas
     for (const b of blocks) {
       if (b.date !== date) continue;
       const bStart = timeToMinutes(b.start);
@@ -164,7 +169,6 @@ export default function App() {
           type: b.type
         };
       }
-      // Alerta de deslocamento (menos de 45 min de intervalo após o término da clínica)
       if (slotStart >= bEnd && slotStart - bEnd < 45) {
         return {
           available: true,
@@ -174,7 +178,6 @@ export default function App() {
       }
     }
 
-    // Checa agendamentos aprovados
     for (const req of bookings) {
       if (req.date !== date || req.status !== 'approved') continue;
       const rStart = timeToMinutes(req.time);
@@ -187,7 +190,6 @@ export default function App() {
     return { available: true, warning: false };
   };
 
-  // Detecta conflito para uma solicitação pendente no painel
   const detectConflict = (req) => {
     const reqStart = timeToMinutes(req.time);
     const reqEnd = reqStart + 50;
@@ -285,12 +287,10 @@ export default function App() {
     let msg = '';
     if (statusType === 'approved') {
       msg = `Olá, ${req.name}! Aqui é a Stéfany Medrado. Seu atendimento domiciliar de *${req.service}* (${req.package}) para o dia *${formatDateBR(req.date)}* às *${req.time}* está *CONFIRMADO*! Chegarei de 10 a 15 minutinhos antes para organizar tudo. Até logo! ✨`;
-    } else if (statusType === 'declined') {
-      msg = `Olá, ${req.name}! Aqui é a Stéfany Medrado. Recebi sua solicitação para *${req.service}* no dia *${formatDateBR(req.date)}* às *${req.time}*, mas infelizmente esse horário não está mais disponível na minha agenda. Podemos verificar outro horário para você?`;
     } else {
-      msg = `Olá, Stéfany! Acabei de solicitar um agendamento pelo site:\n- Serviço: ${req.service}\n- Pacote: ${req.package} (${req.price})\n- Data: ${formatDateBR(req.date)} às ${req.time}\n- Endereço: ${req.neighborhood}`;
+      msg = `Olá, ${req.name}! Aqui é a Stéfany Medrado. Recebi sua solicitação para *${req.service}* no dia *${formatDateBR(req.date)}* às *${req.time}*, mas infelizmente esse horário não está mais disponível na minha agenda. Podemos verificar outro horário para você?`;
     }
-    return `https://wa.me/${statusType === 'client' ? WHATSAPP_NUMBER : cleanPhone}?text=${encodeURIComponent(msg)}`;
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
   };
 
   const formatDateBR = (isoDate) => {
@@ -303,43 +303,58 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F7F3EC] text-[#2F3A2A] font-sans">
-      {/* Barra superior de alternância (Visão da Cliente / Painel da Profissional) */}
-      <div className="bg-[#3E4E36] text-[#F7F3EC] px-4 py-2.5 sticky top-0 z-50 shadow-sm">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-medium">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#C5A059]"></span>
-            <span>Stéfany Medrado • Agenda Online</span>
-          </div>
-          <div className="flex bg-[#2F3A2A] rounded-full p-1 text-xs font-medium">
-            <button
-              onClick={() => setMode('client')}
-              className={`px-3 py-1 rounded-full transition-all ${
-                mode === 'client' ? 'bg-[#C5A059] text-white shadow' : 'text-[#E5DEC9] hover:text-white'
-              }`}
-            >
-              Visão da Cliente
-            </button>
-            <button
-              onClick={() => setMode('admin')}
-              className={`px-3 py-1 rounded-full transition-all flex items-center gap-1.5 ${
-                mode === 'admin' ? 'bg-[#C5A059] text-white shadow' : 'text-[#E5DEC9] hover:text-white'
-              }`}
-            >
-              Painel da Stéfany
-              {pendingCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
-                  {pendingCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+      {mode === 'login' && (
+        /* ==================== TELA DE LOGIN ==================== */
+        <main className="min-h-screen flex items-center justify-center px-4 py-12">
+          <div className="bg-white rounded-3xl p-8 shadow-sm border border-[#E5DEC9] w-full max-w-sm space-y-6">
+            <div className="text-center space-y-2">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#F7F3EC] border border-[#E5DEC9] text-[#4A5D41]">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h1 className="font-serif text-2xl text-[#4A5D41] font-semibold">Área da Profissional</h1>
+              <p className="text-xs text-[#5B6854]">Digite sua senha para gerenciar a agenda.</p>
+            </div>
 
-      {mode === 'client' ? (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <input
+                  type="password"
+                  required
+                  placeholder="Digite a senha"
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    setLoginError('');
+                  }}
+                  className="w-full rounded-xl border border-[#E5DEC9] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A5D41]"
+                />
+                {loginError && <p className="text-xs text-red-600 mt-1.5">{loginError}</p>}
+              </div>
+              <button
+                type="submit"
+                className="w-full py-3 rounded-full bg-[#4A5D41] text-white text-sm font-semibold hover:bg-[#3E4E36] transition"
+              >
+                Entrar no painel
+              </button>
+            </form>
+
+            <button
+              onClick={() => {
+                setMode('client');
+                setPasswordInput('');
+                setLoginError('');
+              }}
+              className="w-full flex items-center justify-center gap-1.5 text-xs text-[#6B7F5E] hover:text-[#4A5D41]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Voltar para o site
+            </button>
+          </div>
+        </main>
+      )}
+
+      {mode === 'client' && (
         /* ==================== VISÃO DA CLIENTE ==================== */
         <main className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-10">
-          {/* Header / Apresentação */}
           <header className="text-center space-y-4">
             <div className="inline-flex items-center justify-center w-20 h-20 rounded-full border-2 border-[#C5A059]/60 bg-white shadow-sm">
               <span className="font-serif text-3xl text-[#4A5D41] tracking-tighter">SM</span>
@@ -362,7 +377,6 @@ export default function App() {
             </div>
           </header>
 
-          {/* Como Funciona */}
           <section className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#E5DEC9]">
             <h2 className="font-serif text-2xl text-[#4A5D41] text-center mb-6">
               Como funciona o atendimento domiciliar
@@ -385,7 +399,6 @@ export default function App() {
             </div>
           </section>
 
-          {/* Tabela de Valores */}
           <section className="space-y-4">
             <h2 className="font-serif text-2xl text-[#4A5D41] text-center">Valores & Pacotes</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -415,7 +428,6 @@ export default function App() {
             </div>
           </section>
 
-          {/* Formulário de Solicitação de Agendamento */}
           <section id="agendar" className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#E5DEC9]">
             <h2 className="font-serif text-2xl text-[#4A5D41] mb-1">Solicitar Agendamento</h2>
             <p className="text-sm text-[#5B6854] mb-6">
@@ -448,7 +460,6 @@ export default function App() {
               </div>
             ) : (
               <form onSubmit={handleBookingSubmit} className="space-y-6">
-                {/* Escolha do Serviço */}
                 <div>
                   <label className="block text-sm font-semibold text-[#4A5D41] mb-2">
                     1. Escolha o serviço
@@ -475,7 +486,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Data e Horário */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div>
                     <label className="block text-sm font-semibold text-[#4A5D41] mb-2">
@@ -493,7 +503,7 @@ export default function App() {
                     />
                     <p className="text-[11px] text-[#5B6854] mt-2 flex items-start gap-1">
                       <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#C5A059]" />
-                      Horários ocupados em clínicas já aparecem indisponíveis automaticamente.
+                      Horários ocupados já aparecem indisponíveis automaticamente.
                     </p>
                   </div>
 
@@ -533,7 +543,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Dados da Cliente */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div>
                     <label className="block text-xs font-semibold text-[#4A5D41] mb-1">Seu nome completo *</label>
@@ -580,7 +589,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Resumo e Envio */}
                 <div className="bg-[#F7F3EC] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[#E5DEC9]">
                   <div className="text-xs space-y-0.5 text-[#4A5D41]">
                     <p><strong>Resumo:</strong> {selectedService} • {selectedPackage.name} ({selectedPackage.label})</p>
@@ -598,12 +606,22 @@ export default function App() {
             )}
           </section>
 
-          <footer className="text-center text-xs text-[#6B7F5E] pb-6 space-y-1">
+          <footer className="text-center text-xs text-[#6B7F5E] pb-6 space-y-2">
             <p>Stéfany Medrado • Head Spa & Massoterapia • Gama – DF</p>
             <p>WhatsApp: (61) 98664-9406 • Instagram: @smedrado.masso</p>
+            <div className="pt-2">
+              <button
+                onClick={() => setMode('login')}
+                className="inline-flex items-center gap-1 text-[11px] text-[#6B7F5E]/70 hover:text-[#4A5D41] transition"
+              >
+                <Lock className="w-3 h-3" /> Área da Profissional
+              </button>
+            </div>
           </footer>
         </main>
-      ) : (
+      )}
+
+      {mode === 'admin' && (
         /* ==================== PAINEL DA PROFISSIONAL ==================== */
         <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -615,22 +633,30 @@ export default function App() {
                 Aprove pedidos domiciliares e concilie os horários das suas 2 clínicas para evitar conflitos.
               </p>
             </div>
-            <div className="flex bg-white border border-[#E5DEC9] rounded-xl p-1 text-xs font-medium self-start">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex bg-white border border-[#E5DEC9] rounded-xl p-1 text-xs font-medium">
+                <button
+                  onClick={() => setAdminTab('requests')}
+                  className={`px-3.5 py-2 rounded-lg transition ${
+                    adminTab === 'requests' ? 'bg-[#4A5D41] text-white' : 'text-[#4A5D41] hover:bg-[#F7F3EC]'
+                  }`}
+                >
+                  Solicitações ({pendingCount})
+                </button>
+                <button
+                  onClick={() => setAdminTab('clinics')}
+                  className={`px-3.5 py-2 rounded-lg transition ${
+                    adminTab === 'clinics' ? 'bg-[#4A5D41] text-white' : 'text-[#4A5D41] hover:bg-[#F7F3EC]'
+                  }`}
+                >
+                  2 Clínicas & Bloqueios
+                </button>
+              </div>
               <button
-                onClick={() => setAdminTab('requests')}
-                className={`px-3.5 py-2 rounded-lg transition ${
-                  adminTab === 'requests' ? 'bg-[#4A5D41] text-white' : 'text-[#4A5D41] hover:bg-[#F7F3EC]'
-                }`}
+                onClick={() => setMode('client')}
+                className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E5DEC9] text-xs font-medium text-[#4A5D41] hover:bg-[#F7F3EC] flex items-center gap-1.5"
               >
-                Solicitações ({pendingCount})
-              </button>
-              <button
-                onClick={() => setAdminTab('clinics')}
-                className={`px-3.5 py-2 rounded-lg transition ${
-                  adminTab === 'clinics' ? 'bg-[#4A5D41] text-white' : 'text-[#4A5D41] hover:bg-[#F7F3EC]'
-                }`}
-              >
-                2 Clínicas & Bloqueios
+                <LogOut className="w-3.5 h-3.5" /> Sair
               </button>
             </div>
           </div>
@@ -693,7 +719,6 @@ export default function App() {
                             </p>
                           )}
 
-                          {/* Alerta de conflito / deslocamento */}
                           {conflicts.length > 0 && (
                             <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-2.5 text-xs space-y-1">
                               <div className="flex items-center gap-1.5 font-semibold">
@@ -742,9 +767,7 @@ export default function App() {
               )}
             </div>
           ) : (
-            /* ==================== ABA DE CONCILIAÇÃO DAS 2 CLÍNICAS ==================== */
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Formulário para adicionar turno/bloqueio */}
               <div className="bg-white rounded-2xl p-5 border border-[#E5DEC9] shadow-sm space-y-5 h-fit">
                 <div className="flex items-center justify-between">
                   <h2 className="font-semibold text-[#4A5D41] flex items-center gap-2">
@@ -864,7 +887,6 @@ export default function App() {
                 </form>
               </div>
 
-              {/* Lista de turnos e bloqueios */}
               <div className="lg:col-span-2 space-y-3">
                 <h2 className="font-semibold text-[#4A5D41] text-sm">
                   Turnos nas Clínicas e Horários Bloqueados ({blocks.length})
